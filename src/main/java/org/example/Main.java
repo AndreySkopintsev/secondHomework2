@@ -1,29 +1,27 @@
 package org.example;
 
-
-import org.example.dao.UserDao;
-import org.example.dao.UserDaoImpl;
 import org.example.entity.User;
-import org.example.hibernate.HibernateUtil;
+import org.example.service.UserService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.Scanner;
 
 public class Main {
 
-    private static final UserDao userDao = new UserDaoImpl();
+    private static final Logger logger = LogManager.getLogger(Main.class);
+    private static final UserService userService = new UserService();
     private static final Scanner scanner = new Scanner(System.in);
 
     public static void main(String[] args) {
-        System.out.println("=== Starting Andrew's User Service Application ===");
+        logger.info("User Service Application Started");
 
         try {
-            displayMenu();
             boolean running = true;
 
             while (running) {
-                System.out.print("\nEnter your choice: ");
+                printMenu();
                 String choice = scanner.nextLine();
 
                 switch (choice) {
@@ -34,189 +32,160 @@ public class Main {
                         getUserById();
                         break;
                     case "3":
-                        getAllUsers();
+                        getUserByEmail();
                         break;
                     case "4":
-                        updateUser();
+                        getAllUsers();
                         break;
                     case "5":
-                        deleteUser();
+                        updateUser();
                         break;
                     case "6":
-                        findUsersByName();
+                        deleteUser();
                         break;
-                    case "0":
+                    case "7":
                         running = false;
+                        logger.info("Application shutting down");
                         break;
                     default:
                         System.out.println("Invalid choice. Please try again.");
                 }
-
-                if (running) {
-                    displayMenu();
-                }
             }
-
-            System.out.println("Bye!");
-
         } catch (Exception e) {
-            System.err.println("Application error: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Application error", e);
+            System.err.println("An error occurred: " + e.getMessage());
         } finally {
-            HibernateUtil.shutdown();
             scanner.close();
-            System.out.println("Andrew's User Service Application stopped");
+            org.example.hibernate.HibernateUtil.shutdown();
+            logger.info("Application terminated");
         }
     }
 
-    private static void displayMenu() {
-        System.out.println("\n=== Andrew's User Service ===");
+    private static void printMenu() {
+        System.out.println("\n=== User Management System ===");
         System.out.println("1. Create User");
         System.out.println("2. Get User by ID");
-        System.out.println("3. Get All Users");
-        System.out.println("4. Update User");
-        System.out.println("5. Delete User");
-        System.out.println("6. Find Users by Name");
-        System.out.println("0. Exit");
+        System.out.println("3. Get User by Email");
+        System.out.println("4. Get All Users");
+        System.out.println("5. Update User");
+        System.out.println("6. Delete User");
+        System.out.println("7. Exit");
+        System.out.print("Enter your choice: ");
     }
 
     private static void createUser() {
-        System.out.println("\n--- Create New User ---");
-
         try {
             System.out.print("Enter name: ");
-            String name = scanner.nextLine().trim();
+            String name = scanner.nextLine();
 
-            if (name.isEmpty()) {
-                System.out.println("Name cannot be empty!");
-                return;
-            }
+            System.out.print("Enter email: ");
+            String email = scanner.nextLine();
 
-            User user = new User(name);
-            User savedUser = userDao.save(user);
+            System.out.print("Enter age: ");
+            String ageStr = scanner.nextLine();
+            Integer age = ageStr.isEmpty() ? null : Integer.parseInt(ageStr);
 
-            System.out.println("User created successfully: " + savedUser);
+            User user = userService.createUser(name, email, age);
+            System.out.println("User created successfully: " + user);
 
+        } catch (NumberFormatException e) {
+            System.out.println("Invalid age format. Please enter a number.");
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
         } catch (Exception e) {
-            System.out.println("Error creating user: " + e.getMessage());
+            System.out.println("Failed to create user: " + e.getMessage());
         }
     }
 
     private static void getUserById() {
-        System.out.println("\n--- Get User by ID ---");
-
         try {
             System.out.print("Enter user ID: ");
             Long id = Long.parseLong(scanner.nextLine());
 
-            Optional<User> user = userDao.findById(id);
-            if (user.isPresent()) {
-                System.out.println("User found: " + user.get());
-            } else {
-                System.out.println("User not found with ID: " + id);
-            }
-
+            userService.getUserById(id)
+                    .ifPresentOrElse(
+                            user -> System.out.println("User found: " + user),
+                            () -> System.out.println("User not found with ID: " + id)
+                    );
         } catch (NumberFormatException e) {
             System.out.println("Invalid ID format. Please enter a number.");
         } catch (Exception e) {
-            System.out.println("Error retrieving user: " + e.getMessage());
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+
+    private static void getUserByEmail() {
+        try {
+            System.out.print("Enter email: ");
+            String email = scanner.nextLine();
+
+            userService.getUserByEmail(email)
+                    .ifPresentOrElse(
+                            user -> System.out.println("User found: " + user),
+                            () -> System.out.println("User not found with email: " + email)
+                    );
+        } catch (Exception e) {
+            System.out.println("Error: " + e.getMessage());
         }
     }
 
     private static void getAllUsers() {
-        System.out.println("\n--- All Users ---");
-
         try {
-            List<User> users = userDao.findAll();
+            List<User> users = userService.getAllUsers();
             if (users.isEmpty()) {
                 System.out.println("No users found.");
             } else {
-                users.forEach(System.out::println);
+                System.out.println("Users (" + users.size() + "):");
+                users.forEach(user -> System.out.println("  " + user));
             }
         } catch (Exception e) {
-            System.out.println("Error retrieving users: " + e.getMessage());
+            System.out.println("Error: " + e.getMessage());
         }
     }
 
     private static void updateUser() {
-        System.out.println("\n--- Update User ---");
-
         try {
             System.out.print("Enter user ID to update: ");
             Long id = Long.parseLong(scanner.nextLine());
 
-            Optional<User> existingUser = userDao.findById(id);
-            if (existingUser.isEmpty()) {
-                System.out.println("User not found with ID: " + id);
-                return;
-            }
+            System.out.print("Enter new name (press enter to skip): ");
+            String name = scanner.nextLine();
+            name = name.isEmpty() ? null : name;
 
-            User user = existingUser.get();
+            System.out.print("Enter new email (press enter to skip): ");
+            String email = scanner.nextLine();
+            email = email.isEmpty() ? null : email;
 
-            System.out.print("Enter new name (current: '" + user.getName() + "'): ");
-            String name = scanner.nextLine().trim();
+            System.out.print("Enter new age (press enter to skip): ");
+            String ageStr = scanner.nextLine();
+            Integer age = ageStr.isEmpty() ? null : Integer.parseInt(ageStr);
 
-            if (name.isEmpty()) {
-                System.out.println("Name cannot be empty!");
-                return;
-            }
-
-            user.setName(name);
-            User updatedUser = userDao.update(user);
-
+            User updatedUser = userService.updateUser(id, name, email, age);
             System.out.println("User updated successfully: " + updatedUser);
 
         } catch (NumberFormatException e) {
             System.out.println("Invalid number format.");
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
         } catch (Exception e) {
-            System.out.println("Error updating user: " + e.getMessage());
+            System.out.println("Failed to update user: " + e.getMessage());
         }
     }
 
     private static void deleteUser() {
-        System.out.println("\n--- Delete User ---");
-
         try {
             System.out.print("Enter user ID to delete: ");
             Long id = Long.parseLong(scanner.nextLine());
 
-            Optional<User> user = userDao.findById(id);
-            if (user.isPresent()) {
-                userDao.delete(id);
-                System.out.println("User deleted successfully.");
-            } else {
-                System.out.println("User not found with ID: " + id);
-            }
+            userService.deleteUser(id);
+            System.out.println("User deleted successfully.");
 
         } catch (NumberFormatException e) {
             System.out.println("Invalid ID format. Please enter a number.");
+        } catch (IllegalArgumentException e) {
+            System.out.println("Error: " + e.getMessage());
         } catch (Exception e) {
-            System.out.println("Error deleting user: " + e.getMessage());
-        }
-    }
-
-    private static void findUsersByName() {
-        System.out.println("\n--- Find Users by Name ---");
-
-        try {
-            System.out.print("Enter name (or part of name): ");
-            String name = scanner.nextLine().trim();
-
-            if (name.isEmpty()) {
-                System.out.println("Please enter a name to search for.");
-                return;
-            }
-
-            List<User> users = userDao.findByName(name);
-            if (users.isEmpty()) {
-                System.out.println("No users found with name containing: '" + name + "'");
-            } else {
-                System.out.println("Found " + users.size() + " user(s):");
-                users.forEach(System.out::println);
-            }
-
-        } catch (Exception e) {
-            System.out.println("Error finding users: " + e.getMessage());
+            System.out.println("Failed to delete user: " + e.getMessage());
         }
     }
 }
